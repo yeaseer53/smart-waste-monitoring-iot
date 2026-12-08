@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     message: "Test critical email dispatch executed",
     result,
-  });
+  }, { status: result.success ? 200 : 502 });
 }
 
 export async function POST(req: NextRequest) {
@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       message: "Test critical email dispatch executed",
       result,
-    });
+    }, { status: result.success ? 200 : 502 });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Internal Error";
     return NextResponse.json({ error: message }, { status: 500 });

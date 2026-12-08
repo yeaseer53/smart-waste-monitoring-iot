@@ -16,22 +16,33 @@ function getResendFailureMessage(error: unknown) {
     name?: unknown;
     statusCode?: unknown;
   };
+  const errorName = typeof details.name === "string" ? details.name : "";
+  const errorMessage =
+    typeof details.message === "string" ? details.message : "";
   if (
     details.statusCode === 401 ||
-    details.name === "invalid_api_key" ||
-    details.name === "missing_api_key"
+    errorName === "invalid_api_key" ||
+    errorName === "missing_api_key"
   ) {
     return "Resend rejected the API key. Check RESEND_API_KEY in Netlify and redeploy.";
   }
-  if (
-    details.statusCode === 403 ||
-    details.name === "invalid_access" ||
-    details.name === "invalid_from_address"
-  ) {
+  if (errorName === "invalid_from_address") {
     return "Resend rejected the sender. Verify your sending domain in Resend and set RESEND_FROM_EMAIL to an address on that verified domain.";
   }
-  if (typeof details.message === "string") {
-    return `Resend email delivery failed: ${details.message}`;
+  if (errorName === "restricted_api_key") {
+    return "This Resend API key is restricted from sending with the configured sender. Create a sending key with access to the sender's verified domain.";
+  }
+  if (errorName === "invalid_access") {
+    if (/own email|your email|test mode|testing/i.test(errorMessage)) {
+      return "Resend test mode only allows delivery to the email address verified on your Resend account. Use that address as the recipient, or verify a sending domain for other recipients.";
+    }
+    return `Resend denied this send: ${errorMessage || "check the API key and sender permissions."}`;
+  }
+  if (details.statusCode === 403) {
+    return `Resend denied this send: ${errorMessage || "check the API key and sender permissions."}`;
+  }
+  if (errorMessage) {
+    return `Resend email delivery failed: ${errorMessage}`;
   }
   return "Resend email delivery failed. Check the Resend configuration.";
 }
