@@ -96,7 +96,7 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 ## Deployment (Netlify)
 
 1. Connect the repository on Netlify (build command: `npm run build`, publish directory: `.next`).
-2. Add the environment variables above in **Site configuration → Environment variables**, setting `NEXT_PUBLIC_APP_URL` to your live Netlify URL.
+2. Add the environment variables above in **Site configuration → Environment variables** and set `NEXT_PUBLIC_APP_URL=https://smart-waste-monitoring-iot.netlify.app`.
 3. In Resend, verify your sending domain and create an API key. Add `RESEND_API_KEY` and `RESEND_FROM_EMAIL` as Netlify environment variables. The sender must belong to the verified domain.
 4. Remove obsolete `EMAIL_USER`, `EMAIL_PASS`, `SMTP_USER`, `SMTP_PASS`, `SMTP_HOST`, and `SMTP_FROM` variables from Netlify; the app now sends mail through Resend.
 5. Add `SECRETS_SCAN_OMIT_KEYS` in Netlify (including non-secret public keys like the public app URL and default moderator email) so Netlify's secrets scanner does not flag public values in the build output.

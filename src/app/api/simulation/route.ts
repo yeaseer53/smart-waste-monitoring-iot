@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { sendEmail } from "@/lib/email";
+import {
+  getAppUrl,
+  renderBrandedEmail,
+  sendEmail,
+} from "@/lib/email";
 
 /**
  * POST /api/simulation
@@ -42,107 +46,38 @@ export async function POST(req: NextRequest) {
     const alertTriggered = status === "critical";
 
     // Build email HTML
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://dustbintracker.vercel.app";
-    const statusColor = status === "critical" ? "#dc2626" : status === "attention" ? "#d97706" : "#059669";
-    const statusBg = status === "critical" ? "#fef2f2" : status === "attention" ? "#fffbeb" : "#f0fdf4";
-    const statusLabel = status === "critical" ? "🚨 CRITICAL — Immediate Collection Required" : status === "attention" ? "⚠️ ATTENTION — Collection Needed Soon" : "✅ NORMAL — Bin is OK";
-
-    const htmlContent = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <meta charset="utf-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1">
-          <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f7faf8; margin: 0; padding: 20px; color: #142217; }
-            .container { max-width: 600px; margin: 0 auto; background: #fff; border-radius: 20px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 4px 20px rgba(0,0,0,0.08); }
-            .header { background: linear-gradient(135deg, #064e3b, #059669); color: #fff; padding: 28px 24px; text-align: center; }
-            .content { padding: 32px 24px; }
-            .stat-box { background: ${statusBg}; border: 2px solid ${statusColor}22; border-radius: 16px; padding: 24px; text-align: center; margin: 20px 0; }
-            .fill-num { font-size: 56px; font-weight: 900; color: ${statusColor}; line-height: 1; }
-            .status-label { font-size: 13px; font-weight: 700; color: ${statusColor}; margin-top: 8px; }
-            .info-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
-            .info-label { color: #64748b; font-weight: 600; }
-            .info-value { color: #0f172a; font-weight: 700; font-family: monospace; }
-            .hardware-box { background: #0f172a; border-radius: 14px; padding: 20px; margin: 20px 0; color: #94a3b8; font-family: monospace; font-size: 12px; line-height: 1.8; }
-            .hw-title { color: #34d399; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 10px; }
-            .btn { display: inline-block; background: #059669; color: #fff !important; font-weight: bold; text-decoration: none; padding: 14px 32px; border-radius: 12px; margin-top: 16px; }
-            .sim-badge { display: inline-block; background: #dbeafe; color: #1d4ed8; font-size: 11px; font-weight: 700; padding: 4px 12px; border-radius: 999px; margin-bottom: 16px; }
-            .footer { background: #f8fafc; border-top: 1px solid #f1f5f9; padding: 16px; text-align: center; font-size: 12px; color: #94a3b8; }
-          </style>
-        </head>
-        <body>
-          <div class="container">
-            <div class="header">
-              <div style="font-size: 32px; margin-bottom: 8px;">🗑️</div>
-              <h1 style="margin: 0; font-size: 22px; font-weight: 800;">DustbinTracker Alert</h1>
-              <p style="margin: 6px 0 0; font-size: 13px; opacity: 0.85;">Smart IoT Waste Monitoring System</p>
-            </div>
-            <div class="content">
-              <div style="text-align: center;">
-                <span class="sim-badge">🔬 Software Simulation Demo</span>
-              </div>
-
-              <div class="stat-box">
-                <div class="fill-num">${fillLevel}%</div>
-                <div class="status-label">${statusLabel}</div>
-              </div>
-
-              <div style="margin: 20px 0;">
-                <div class="info-row">
-                  <span class="info-label">Dustbin ID</span>
-                  <span class="info-value">${binId}</span>
-                </div>
-                <div class="info-row">
-                  <span class="info-label">Bin Name</span>
-                  <span class="info-value" style="font-family: sans-serif;">${binName || "Smart Bin"}</span>
-                </div>
-                <div class="info-row">
-                  <span class="info-label">Zone / Area</span>
-                  <span class="info-value" style="font-family: sans-serif;">${zone || "Dhaka"}</span>
-                </div>
-                <div class="info-row">
-                  <span class="info-label">Sensor Distance</span>
-                  <span class="info-value">${distanceCm.toFixed(1)} cm</span>
-                </div>
-                <div class="info-row">
-                  <span class="info-label">Bin Total Depth</span>
-                  <span class="info-value">100 cm</span>
-                </div>
-                <div class="info-row" style="border-bottom: none;">
-                  <span class="info-label">Timestamp</span>
-                  <span class="info-value" style="font-family: sans-serif;">${new Date().toLocaleString("en-BD", { timeZone: "Asia/Dhaka" })}</span>
-                </div>
-              </div>
-
-              <div class="hardware-box">
-                <div class="hw-title">⚙️ Hardware Pipeline — How This Alert Was Generated</div>
-                <div>ESP32 → HC-SR04 Ultrasonic Sensor</div>
-                <div>  Sensor Distance  : <span style="color: #fbbf24;">${distanceCm.toFixed(1)} cm</span></div>
-                <div>  Bin Total Depth  : <span style="color: #fbbf24;">100 cm</span></div>
-                <div>  Fill Level       : <span style="color: ${status === "critical" ? "#f87171" : status === "attention" ? "#fbbf24" : "#34d399"};">${fillLevel}%</span>  [= (100 - ${distanceCm.toFixed(0)}) / 100 × 100]</div>
-                <div>  Status           : <span style="color: ${status === "critical" ? "#f87171" : status === "attention" ? "#fbbf24" : "#34d399"};">${status.toUpperCase()}</span></div>
-                <div style="margin-top: 8px;">ESP32 → WiFi → Vercel API → MongoDB Atlas</div>
-                <div>MongoDB Atlas → Resend → <span style="color: #34d399;">Your Inbox ✓</span></div>
-              </div>
-
-              <div style="text-align: center;">
-                <a href="${appUrl}/simulation" class="btn">🔬 Try Simulation Again →</a>
-              </div>
-
-              <p style="font-size: 13px; color: #64748b; line-height: 1.6; margin-top: 20px; text-align: center;">
-                This is a live demo of the DustbinTracker IoT system.<br>
-                In production, this alert is triggered automatically by an ESP32 sensor.
-              </p>
-            </div>
-            <div class="footer">
-              © 2026 DustbinTracker · Smart Waste Management IoT System<br>
-              <a href="${appUrl}" style="color: #059669;">dustbintracker.vercel.app</a>
-            </div>
-          </div>
-        </body>
-      </html>
-    `;
+    const appUrl = getAppUrl();
+    const statusLabel =
+      status === "critical"
+        ? "Critical — collection required"
+        : status === "attention"
+          ? "Attention — collection recommended"
+          : "Normal";
+    const generatedAt = new Intl.DateTimeFormat("en-GB", {
+      dateStyle: "medium",
+      timeStyle: "short",
+      timeZone: "Asia/Dhaka",
+    }).format(new Date());
+    const htmlContent = renderBrandedEmail({
+      preheader: `Simulation alert for ${binId}: ${fillLevel}% full.`,
+      eyebrow: "Simulation notification",
+      title: alertTriggered
+        ? "Critical threshold reached"
+        : "Bin status update",
+      summary: "This email was generated by the interactive simulator. It is a test notification, not a live sensor alert.",
+      details: [
+        { label: "Dustbin ID", value: String(binId) },
+        { label: "Bin name", value: String(binName || "Smart Bin") },
+        { label: "Zone", value: String(zone || "Dhaka") },
+        { label: "Fill level", value: `${fillLevel}%` },
+        { label: "Sensor distance", value: `${distanceCm.toFixed(1)} cm` },
+        { label: "Status", value: statusLabel },
+        { label: "Generated at", value: `${generatedAt} (Dhaka time)` },
+      ],
+      actionLabel: "Open simulation",
+      actionUrl: `${appUrl}/dashboard/simulation`,
+      footerText: "This message is intended for testing and demonstration only.",
+    });
 
     // Send email
     const subject = alertTriggered

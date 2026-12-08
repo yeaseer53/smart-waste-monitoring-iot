@@ -6,6 +6,108 @@ interface EmailPayload {
   html: string;
 }
 
+interface EmailDetail {
+  label: string;
+  value: string;
+}
+
+interface BrandedEmailOptions {
+  preheader: string;
+  eyebrow: string;
+  title: string;
+  summary: string;
+  details: EmailDetail[];
+  actionLabel: string;
+  actionUrl: string;
+  footerText: string;
+}
+
+const DEFAULT_APP_URL = "https://smart-waste-monitoring-iot.netlify.app";
+
+export function getAppUrl() {
+  return (process.env.NEXT_PUBLIC_APP_URL?.trim() || DEFAULT_APP_URL).replace(
+    /\/+$/,
+    ""
+  );
+}
+
+function escapeHtml(value: string) {
+  return value.replace(/[&<>"']/g, (character) => {
+    const entities: Record<string, string> = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    };
+    return entities[character];
+  });
+}
+
+export function renderBrandedEmail(options: BrandedEmailOptions) {
+  const detailRows = options.details
+    .map(
+      ({ label, value }) => `
+        <tr>
+          <td style="padding: 11px 12px 11px 0; border-bottom: 1px solid #e8eeeb; color: #64746d; font-size: 13px; vertical-align: top;">${escapeHtml(label)}</td>
+          <td style="padding: 11px 0; border-bottom: 1px solid #e8eeeb; color: #14251e; font-size: 13px; font-weight: 600; text-align: right; vertical-align: top;">${escapeHtml(value)}</td>
+        </tr>`
+    )
+    .join("");
+
+  return `<!doctype html>
+    <html lang="en">
+      <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+      <body style="margin: 0; padding: 0; background: #f2f6f4; color: #14251e; font-family: Arial, Helvetica, sans-serif;">
+        <div style="display: none; max-height: 0; overflow: hidden; opacity: 0;">${escapeHtml(options.preheader)}</div>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background: #f2f6f4;">
+          <tr>
+            <td align="center" style="padding: 32px 14px;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width: 620px; background: #ffffff; border: 1px solid #e1e9e5; border-radius: 12px; overflow: hidden;">
+                <tr>
+                  <td style="padding: 22px 28px; background: #073b32; color: #ffffff;">
+                    <div style="font-size: 18px; font-weight: 700; letter-spacing: 0.2px;">DustbinTracker</div>
+                    <div style="margin-top: 4px; color: #c6e4d8; font-size: 12px;">Smart waste monitoring</div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 30px 28px 12px;">
+                    <div style="color: #16835d; font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase;">${escapeHtml(options.eyebrow)}</div>
+                    <h1 style="margin: 9px 0 12px; color: #10251c; font-size: 24px; line-height: 1.3;">${escapeHtml(options.title)}</h1>
+                    <p style="margin: 0; color: #52635b; font-size: 15px; line-height: 1.65;">${escapeHtml(options.summary)}</p>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 18px 28px 8px;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${detailRows}</table>
+                  </td>
+                </tr>
+                <tr>
+                  <td align="center" style="padding: 22px 28px 30px;">
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                      <tr>
+                        <td align="center" bgcolor="#07845c" style="border-radius: 7px;">
+                          <a href="${escapeHtml(options.actionUrl)}" style="display: inline-block; padding: 13px 22px; color: #ffffff; font-size: 14px; font-weight: 700; text-decoration: none;">${escapeHtml(options.actionLabel)}</a>
+                        </td>
+                      </tr>
+                    </table>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding: 17px 28px; border-top: 1px solid #e8eeeb; background: #f8faf9; color: #728078; font-size: 11px; line-height: 1.6;">
+                    ${escapeHtml(options.footerText)}<br>
+                    <a href="${DEFAULT_APP_URL}" style="color: #16835d; text-decoration: none;">smart-waste-monitoring-iot.netlify.app</a>
+                  </td>
+                </tr>
+              </table>
+              <div style="padding: 14px 8px 0; color: #87948e; font-size: 11px;">Automated notification from DustbinTracker</div>
+            </td>
+          </tr>
+        </table>
+      </body>
+    </html>`;
+}
+
 function getResendFailureMessage(error: unknown) {
   if (typeof error !== "object" || error === null) {
     return "Resend email delivery failed. Check the Resend configuration.";
@@ -113,51 +215,42 @@ export async function sendSustainedFillAlertEmail(
     return { success: false, simulated: true, message: "No assigned recipients." };
   }
 
-  const escapeHtml = (value: string) =>
-    value.replace(/[&<>"']/g, (character) => {
-      const entities: Record<string, string> = {
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#39;",
-      };
-      return entities[character];
-    });
-  const binId = escapeHtml(payload.binId);
-  const zone = escapeHtml(payload.zone);
-  const locationName = escapeHtml(payload.locationName);
   const filledAt = new Intl.DateTimeFormat("en-GB", {
     dateStyle: "medium",
     timeStyle: "short",
     timeZone: "Asia/Dhaka",
   }).format(payload.filledAt);
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://dustbintracker.vercel.app";
+  const appUrl = getAppUrl();
   const mapLink = `${appUrl}/map?binId=${encodeURIComponent(payload.binId)}`;
   const subject = payload.isReminder
-    ? `[REMINDER] Dustbin ${payload.binId} still needs emptying`
-    : `[CRITICAL ALERT] Dustbin ${payload.binId} remained above 80% for 5 minutes`;
-  const heading = payload.isReminder
-    ? "Dustbin still needs emptying"
-    : "Dustbin fill alert";
-  const alertMessage = payload.isReminder
-    ? "This bin has not been emptied since it first reached the critical fill level. Please arrange collection."
-    : "This bin remained at or above 80% capacity for at least 5 minutes.";
+    ? `Action required: ${payload.binId} still needs collection`
+    : `Critical fill alert: ${payload.binId} remained above 80%`;
 
   const result = await sendEmail({
     to: recipients,
     subject,
-    html: `
-      <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; color: #142217;">
-        <h1 style="color: #dc2626;">${heading}</h1>
-        <p>Dustbin <strong>${binId}</strong>: ${alertMessage}</p>
-        <p><strong>Current fill:</strong> ${payload.fillLevel}%</p>
-        <p><strong>Zone:</strong> ${zone}</p>
-        <p><strong>Location:</strong> ${locationName}</p>
-        <p><strong>First reached 80%:</strong> ${filledAt} (Dhaka time)</p>
-        <p><a href="${mapLink}">View this bin on the live map</a></p>
-      </div>
-    `,
+    html: renderBrandedEmail({
+      preheader: payload.isReminder
+        ? `Dustbin ${payload.binId} still needs to be emptied.`
+        : `Dustbin ${payload.binId} remained above 80% for at least five minutes.`,
+      eyebrow: payload.isReminder ? "Collection reminder" : "Critical fill alert",
+      title: payload.isReminder
+        ? "Collection is still required"
+        : "Critical fill level sustained",
+      summary: payload.isReminder
+        ? "This bin has not been emptied since it reached the critical level. Please arrange collection."
+        : "This bin remained at or above the 80% capacity threshold for at least five minutes.",
+      details: [
+        { label: "Dustbin ID", value: payload.binId },
+        { label: "Current fill", value: `${payload.fillLevel}%` },
+        { label: "Zone", value: payload.zone },
+        { label: "Location", value: payload.locationName },
+        { label: "First reached 80%", value: `${filledAt} (Dhaka time)` },
+      ],
+      actionLabel: "View bin on live map",
+      actionUrl: mapLink,
+      footerText: "This alert was sent to the assigned administrators and moderators.",
+    }),
   });
   if (result.success) {
     console.log(`[Resend] Sustained fill alert sent: ${result.messageId}`);
@@ -188,80 +281,13 @@ export async function sendCriticalAlertEmail(payload: CriticalAlertPayload) {
     process.env.DEFAULT_MODERATOR_EMAIL ||
     "yeaseer53@gmail.com";
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://dustbintracker.vercel.app";
+  const appUrl = getAppUrl();
   const mapLink = `${appUrl}/map?binId=${encodeURIComponent(binId)}`;
-
-  const htmlContent = `
-    <!DOCTYPE html>
-    <html>
-      <head>
-        <meta charset="utf-8">
-        <style>
-          body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #f7faf8; margin: 0; padding: 20px; color: #142217; }
-          .container { max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 20px; overflow: hidden; border: 1px solid #e2e8f0; box-shadow: 0 4px 12px rgba(0,0,0,0.05); }
-          .header { background: #dc2626; color: #ffffff; padding: 24px; text-align: center; }
-          .content { padding: 32px 24px; }
-          .badge { display: inline-block; background: #fee2e2; color: #dc2626; font-size: 12px; font-weight: bold; padding: 4px 12px; rounded-full; border-radius: 999px; text-transform: uppercase; margin-bottom: 12px; }
-          .stat-box { background: #fef2f2; border: 1px solid #fecaca; border-radius: 16px; padding: 20px; text-align: center; margin: 20px 0; }
-          .stat-number { font-size: 42px; font-weight: 900; color: #dc2626; line-height: 1; }
-          .info-table { width: 100%; border-collapse: collapse; margin: 20px 0; font-size: 14px; }
-          .info-table td { padding: 10px 0; border-bottom: 1px solid #f1f5f9; }
-          .info-label { color: #64748b; font-weight: 600; width: 40%; }
-          .info-value { color: #0f172a; font-weight: bold; }
-          .btn { display: inline-block; background: #059669; color: #ffffff !important; font-weight: bold; text-decoration: none; padding: 14px 28px; border-radius: 12px; text-align: center; margin-top: 10px; }
-          .footer { background: #f8fafc; border-top: 1px solid #f1f5f9; padding: 16px; text-align: center; font-size: 12px; color: #94a3b8; }
-        </style>
-      </head>
-      <body>
-        <div class="container">
-          <div class="header">
-            <h1 style="margin: 0; font-size: 22px;">🚨 Critical Waste Fill Alert</h1>
-            <p style="margin: 6px 0 0; font-size: 14px; opacity: 0.9;">DustbinTracker Smart IoT Monitoring</p>
-          </div>
-          <div class="content">
-            <div style="text-align: center;">
-              <span class="badge">Immediate Collection Required</span>
-            </div>
-            
-            <div class="stat-box">
-              <div class="stat-number">${fillLevel}%</div>
-              <div style="font-size: 13px; color: #991b1b; font-weight: 600; margin-top: 6px;">Threshold Exceeded (≥ 80%)</div>
-            </div>
-
-            <p style="font-size: 15px; line-height: 1.5; color: #334155;">
-              Dustbin <strong style="font-family: monospace; color: #0f172a;">${binId}</strong> in zone <strong>${zone}</strong> has crossed the critical waste capacity threshold. A collection crew should be dispatched immediately to prevent overflow and street littering.
-            </p>
-
-            <table class="info-table">
-              <tr>
-                <td class="info-label">Dustbin ID:</td>
-                <td class="info-value" style="font-family: monospace;">${binId}</td>
-              </tr>
-              <tr>
-                <td class="info-label">Zone / Area:</td>
-                <td class="info-value">${zone} (${locationName})</td>
-              </tr>
-              <tr>
-                <td class="info-label">Current Distance:</td>
-                <td class="info-value">${distanceCm !== undefined ? `${distanceCm} cm` : "N/A"}</td>
-              </tr>
-              <tr>
-                <td class="info-label">Reported At:</td>
-                <td class="info-value">${new Date().toLocaleTimeString()} • ${new Date().toLocaleDateString()}</td>
-              </tr>
-            </table>
-
-            <div style="text-align: center; margin-top: 24px;">
-              <a href="${mapLink}" class="btn">View Bin on Live Map →</a>
-            </div>
-          </div>
-          <div class="footer">
-            © ${new Date().getFullYear()} DustbinTracker System. Automated alert sent via Resend.
-          </div>
-        </div>
-      </body>
-    </html>
-  `;
+  const reportedAt = new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Dhaka",
+  }).format(new Date());
 
   if (!recipient) {
     return { success: false, error: "No email recipient is configured." };
@@ -269,8 +295,27 @@ export async function sendCriticalAlertEmail(payload: CriticalAlertPayload) {
 
   const result = await sendEmail({
     to: recipient,
-    subject: `🚨 [CRITICAL ALERT] Dustbin ${binId} is ${fillLevel}% Full (${zone})`,
-    html: htmlContent,
+    subject: `Critical fill alert: ${binId} at ${fillLevel}%`,
+    html: renderBrandedEmail({
+      preheader: `Dustbin ${binId} has reached ${fillLevel}% capacity.`,
+      eyebrow: "Critical fill alert",
+      title: "Collection required",
+      summary: `Dustbin ${binId} has exceeded the critical capacity threshold. Please arrange collection.`,
+      details: [
+        { label: "Dustbin ID", value: binId },
+        { label: "Fill level", value: `${fillLevel}%` },
+        { label: "Zone", value: zone },
+        { label: "Location", value: locationName },
+        {
+          label: "Sensor distance",
+          value: distanceCm !== undefined ? `${distanceCm} cm` : "Not available",
+        },
+        { label: "Reported at", value: `${reportedAt} (Dhaka time)` },
+      ],
+      actionLabel: "View bin on live map",
+      actionUrl: mapLink,
+      footerText: "This alert was sent to the assigned area contact.",
+    }),
   });
   if (result.success) {
     console.log(`[Resend] Critical alert sent successfully: ${result.messageId}`);
@@ -306,24 +351,30 @@ export async function sendCitizenReportAlertEmail(payload: CitizenReportPayload)
     process.env.DEFAULT_MODERATOR_EMAIL ||
     "yeaseer53@gmail.com";
 
-  const htmlContent = `
-    <div style="font-family: sans-serif; padding: 20px; background: #f7faf8;">
-      <div style="max-width: 550px; margin: 0 auto; background: white; border-radius: 16px; border: 1px solid #e2e8f0; padding: 24px;">
-        <h2 style="color: #059669; margin-top: 0;">📋 New Citizen Dustbin Report</h2>
-        <p style="color: #475569; font-size: 14px;">A citizen has scanned the QR code and submitted a report:</p>
-        <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 12px; padding: 16px; margin: 16px 0;">
-          <p style="margin: 4px 0;"><strong>Dustbin ID:</strong> <span style="font-family: monospace;">${dustbinId}</span></p>
-          <p style="margin: 4px 0;"><strong>Issue Reported:</strong> <span style="color: #dc2626; font-weight: bold;">${problemCategory}</span></p>
-          <p style="margin: 4px 0;"><strong>Timestamp:</strong> ${new Date(reportedAt).toLocaleString()}</p>
-        </div>
-        <p style="font-size: 12px; color: #94a3b8;">Please verify the situation on your assigned zone dashboard.</p>
-      </div>
-    </div>
-  `;
+  const appUrl = getAppUrl();
+  const mapLink = `${appUrl}/map?binId=${encodeURIComponent(dustbinId)}`;
+  const reportedAtDhaka = new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Asia/Dhaka",
+  }).format(reportedAt);
 
   return sendEmail({
     to: recipient,
-    subject: `📋 [Citizen Report] Issue at Dustbin ${dustbinId}: ${problemCategory}`,
-    html: htmlContent,
+    subject: `New citizen report: ${dustbinId}`,
+    html: renderBrandedEmail({
+      preheader: `A citizen reported an issue at dustbin ${dustbinId}.`,
+      eyebrow: "Citizen maintenance report",
+      title: "A new issue has been reported",
+      summary: "A citizen submitted a maintenance report. Please review the details and coordinate any required action.",
+      details: [
+        { label: "Dustbin ID", value: dustbinId },
+        { label: "Reported issue", value: problemCategory },
+        { label: "Reported at", value: `${reportedAtDhaka} (Dhaka time)` },
+      ],
+      actionLabel: "View bin on live map",
+      actionUrl: mapLink,
+      footerText: "Please sign in to your dashboard to review and manage reports.",
+    }),
   });
 }
