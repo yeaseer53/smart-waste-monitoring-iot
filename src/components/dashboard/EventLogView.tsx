@@ -229,7 +229,7 @@ export default function EventLogView({
         <div className="bg-white rounded-2xl border border-red-100 p-4 shadow-xs">
           <div className="text-xs font-semibold text-red-600">Critical Alerts</div>
           <div className="text-2xl font-black text-red-600 mt-1 font-mono">
-            {data.counts.critical}
+            {data.counts.alert}
           </div>
         </div>
         <div className="bg-white rounded-2xl border border-emerald-100 p-4 shadow-xs">
