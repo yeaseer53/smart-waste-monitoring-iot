@@ -29,14 +29,22 @@ export default function SimulationWorkspaceSection({
   const [sharedEmail, setSharedEmail] = useState(defaultEmail);
   const [dbBins, setDbBins] = useState<SimBinDef[]>([]);
   const [isLoadingBins, setIsLoadingBins] = useState(useDatabaseBins);
+  const [binsError, setBinsError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!useDatabaseBins) return;
     let active = true;
-    fetch("/api/dashboard/bins")
-      .then((r) => (r.ok ? r.json() : { bins: [] }))
-      .then((data) => {
-        if (!active) return;
+    let inFlight = false;
+
+    const refreshBins = async () => {
+      if (inFlight || document.visibilityState !== "visible") return;
+      inFlight = true;
+      try {
+        const response = await fetch("/api/dashboard/bins", { cache: "no-store" });
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data.error || `Request failed (${response.status})`);
+        }
         const rows = Array.isArray(data?.bins) ? data.bins : [];
         const mapped: SimBinDef[] = rows.map(
           (b: {
@@ -59,16 +67,37 @@ export default function SimulationWorkspaceSection({
             initialDistanceCm: Number(b.currentDistanceCm ?? 70),
           })
         );
-        setDbBins(mapped);
-      })
-      .catch(() => {
-        if (active) setDbBins([]);
-      })
-      .finally(() => {
+        if (active) {
+          setDbBins(mapped);
+          setBinsError(null);
+        }
+      } catch (error) {
+        console.error("Failed to refresh simulation dustbins:", error);
+        if (active) {
+          setBinsError(
+            error instanceof Error
+              ? error.message
+              : "Could not refresh simulation dustbins."
+          );
+        }
+      } finally {
+        inFlight = false;
         if (active) setIsLoadingBins(false);
-      });
+      }
+    };
+
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void refreshBins();
+    };
+
+    refreshWhenVisible();
+    const intervalId = window.setInterval(refreshWhenVisible, 10_000);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+
     return () => {
       active = false;
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
   }, [useDatabaseBins]);
 
@@ -96,6 +125,14 @@ export default function SimulationWorkspaceSection({
   return (
     <MotionConfig reducedMotion="user">
       <div className={compact ? "space-y-4 overflow-x-hidden" : "min-h-screen bg-[#f7faf8] overflow-x-hidden"}>
+        {useDatabaseBins && binsError && (
+          <p
+            role="status"
+            className="mx-auto max-w-7xl px-4 text-xs font-semibold text-red-600"
+          >
+            Simulation data refresh failed: {binsError}
+          </p>
+        )}
         {/* ── Top: Interactive 3-Column Simulator & Live Map Workspace ── */}
         <div className={compact ? "pb-2" : "pt-6 pb-4"}>
           <InteractiveSimWorkspace

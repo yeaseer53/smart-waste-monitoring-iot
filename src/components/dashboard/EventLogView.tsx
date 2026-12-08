@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
@@ -68,18 +68,45 @@ export default function EventLogView({
   const [severityFilter, setSeverityFilter] = useState<"all" | EventSeverity>("all");
   const [search, setSearch] = useState("");
   const [refreshing, setRefreshing] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const refreshInFlight = useRef(false);
 
-  const handleRefresh = async () => {
+  const refreshFeed = useCallback(async () => {
+    if (refreshInFlight.current) return;
+    refreshInFlight.current = true;
     setRefreshing(true);
     try {
       const res = await fetch("/api/dashboard/event-log", { cache: "no-store" });
-      if (res.ok) {
-        const next: EventLogResponse = await res.json();
-        setData(next);
-      }
+      if (!res.ok) throw new Error(`Request failed (${res.status})`);
+      const next: EventLogResponse = await res.json();
+      setData(next);
+      setRefreshError(null);
+    } catch (error) {
+      console.error("Failed to refresh dashboard event log:", error);
+      setRefreshError("Could not update the event log. Check your connection or sign-in.");
     } finally {
+      refreshInFlight.current = false;
       setRefreshing(false);
     }
+  }, []);
+
+  useEffect(() => {
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") void refreshFeed();
+    };
+
+    refreshWhenVisible();
+    const intervalId = window.setInterval(refreshWhenVisible, 10_000);
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+    };
+  }, [refreshFeed]);
+
+  const handleRefresh = async () => {
+    await refreshFeed();
   };
 
   const canSeeAccessEvents = data.role === "super_admin" || data.role === "admin";
@@ -171,15 +198,23 @@ export default function EventLogView({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={handleRefresh}
-          disabled={refreshing}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
-          <span>{refreshing ? "Refreshing..." : "Refresh Feed"}</span>
-        </button>
+        <div className="flex flex-col items-end gap-1">
+          <span
+            role="status"
+            className={`text-[10px] ${refreshError ? "text-red-600" : "text-zinc-400"}`}
+          >
+            {refreshError || "Auto-updates every 10 seconds"}
+          </span>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold shadow-xs transition-colors cursor-pointer self-start sm:self-auto"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            <span>{refreshing ? "Refreshing..." : "Refresh Feed"}</span>
+          </button>
+        </div>
       </div>
 
       {/* KPI Summary Strip */}

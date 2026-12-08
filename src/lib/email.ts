@@ -154,10 +154,19 @@ export async function sendEmail(payload: EmailPayload) {
   const apiKey = process.env.RESEND_API_KEY?.trim();
   const from = process.env.RESEND_FROM_EMAIL?.trim();
 
-  if (!apiKey || !from) {
+  if (!apiKey) {
     return {
       success: false,
-      error: "Set RESEND_API_KEY and RESEND_FROM_EMAIL in Netlify, then redeploy.",
+      error:
+        "RESEND_API_KEY is missing. Set it in .env.local for local runs or in your deployment environment.",
+    };
+  }
+
+  if (!from) {
+    return {
+      success: false,
+      error:
+        "RESEND_FROM_EMAIL is missing. Set it in .env.local for local runs or in your deployment environment.",
     };
   }
 

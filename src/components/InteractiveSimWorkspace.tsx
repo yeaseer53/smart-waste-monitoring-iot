@@ -91,6 +91,7 @@ export function useWasteSimulation(
   const sentMapRef = useRef<Record<string, boolean>>({});
   const syncTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const lastBinsKeyRef = useRef<string>("");
+  const lastRemoteDistancesRef = useRef<Record<string, number>>({});
 
   const binsKey = useMemo(
     () => activeBins.map((b) => b.id).join("|"),
@@ -98,21 +99,51 @@ export function useWasteSimulation(
   );
 
   useEffect(() => {
-    if (binsKey === lastBinsKeyRef.current) return;
+    const binsChanged = binsKey !== lastBinsKeyRef.current;
     lastBinsKeyRef.current = binsKey;
 
-    const nextDistances: Record<string, number> = {};
-    const nextSent: Record<string, boolean> = {};
+    const changedDistances: Record<string, number> = {};
+    const nextRemoteDistances: Record<string, number> = {};
     activeBins.forEach((b) => {
       const dist = b.initialDistanceCm ?? 70;
-      nextDistances[b.id] = dist;
-      nextSent[b.id] = calcFillPercent(dist, b.totalDepthCm) >= 80;
+      nextRemoteDistances[b.id] = dist;
+      if (
+        !(b.id in lastRemoteDistancesRef.current) ||
+        lastRemoteDistancesRef.current[b.id] !== dist
+      ) {
+        changedDistances[b.id] = dist;
+      }
+
+      if (!(b.id in lastRemoteDistancesRef.current)) {
+        sentMapRef.current[b.id] =
+          calcFillPercent(dist, b.totalDepthCm) >= 80;
+      }
     });
-    setDistances(nextDistances);
-    sentMapRef.current = nextSent;
-    setSelectedId((prev) =>
-      activeBins.some((b) => b.id === prev) ? prev : activeBins[0]?.id ?? ""
-    );
+    lastRemoteDistancesRef.current = nextRemoteDistances;
+
+    setDistances((prev) => {
+      if (
+        Object.keys(changedDistances).length === 0 &&
+        Object.keys(prev).length === activeBins.length
+      ) {
+        return prev;
+      }
+
+      const next: Record<string, number> = {};
+      activeBins.forEach((b) => {
+        const remoteDistance = b.initialDistanceCm ?? 70;
+        next[b.id] = b.id in changedDistances
+          ? changedDistances[b.id]
+          : prev[b.id] ?? remoteDistance;
+      });
+      return next;
+    });
+
+    if (binsChanged) {
+      setSelectedId((prev) =>
+        activeBins.some((b) => b.id === prev) ? prev : activeBins[0]?.id ?? ""
+      );
+    }
   }, [activeBins, binsKey]);
 
   useEffect(() => {
@@ -146,19 +177,29 @@ export function useWasteSimulation(
             distanceCm,
           }),
         })
-          .then((r) => (r.ok ? r.json() : null))
-          .then((res) => {
-            if (res?.ok) {
-              const dbTime = nowTime();
-              setStageTimes((prev) => ({ ...prev, wifi: dbTime, db: dbTime }));
+          .then(async (response) => {
+            const result: { ok?: boolean; error?: string } = await response
+              .json()
+              .catch(() => ({}));
+            if (!response.ok || !result.ok) {
+              throw new Error(
+                result.error || `Database update failed (${response.status})`
+              );
             }
+            const dbTime = nowTime();
+            setStageTimes((prev) => ({ ...prev, wifi: dbTime, db: dbTime }));
           })
-          .catch(() => {
-            // Silent network fallback; local UI remains responsive
+          .catch((error: unknown) => {
+            pushLog(
+              `Database sync failed (${bin.shortName}): ${
+                error instanceof Error ? error.message : "Network error"
+              }`,
+              "error"
+            );
           });
       }, 300);
     },
-    [syncToDb]
+    [pushLog, syncToDb]
   );
 
   const triggerAlertDispatch = useCallback(
@@ -178,18 +219,31 @@ export function useWasteSimulation(
           recipientEmail,
         }),
       })
-        .then((r) => r.json())
-        .then((d) => {
+        .then(async (response) => {
+          const result: { success?: boolean; error?: string } = await response
+            .json()
+            .catch(() => ({}));
           const mailTime = nowTime();
           setStageTimes((prev) => ({ ...prev, mail: mailTime }));
-          if (d.success) {
+          if (response.ok && result.success) {
             pushLog(`Email sent to ${recipientEmail} ✓`, "sent");
           } else {
-            pushLog(`Email failed (${bin.shortName}): ${d.error || "Email provider error"}`, "error");
+            sentMapRef.current[bin.id] = false;
+            pushLog(
+              `Email failed (${bin.shortName}): ${
+                result.error || `Request failed (${response.status})`
+              }`,
+              "error"
+            );
           }
         })
-        .catch(() => {
-          pushLog(`Network error sending alert for ${bin.shortName}`, "error");
+        .catch((error: unknown) => {
+          pushLog(
+            `Network error sending alert for ${bin.shortName}: ${
+              error instanceof Error ? error.message : "Unknown error"
+            }`,
+            "error"
+          );
         });
     },
     [pushLog, recipientEmail]
@@ -459,6 +513,9 @@ export default function InteractiveSimWorkspace({
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[11px]">
                 <CheckCircle className="w-3 h-3 text-emerald-600" />
                 Alerts armed
+              </span>
+              <span className="text-[10px] text-zinc-500">
+                One alert per critical cycle; lower below 80% to re-arm.
               </span>
             </div>
           )}
