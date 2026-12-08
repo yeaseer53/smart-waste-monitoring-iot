@@ -50,6 +50,17 @@ async function dispatchClaimedAlert(
       isReminder,
     });
 
+    await db.collection("alertlogs").insertOne({
+      binId,
+      alertType: isReminder ? "reminder" : "critical",
+      deliveryStatus: emailResult.success ? "sent" : "failed",
+      fillLevel: Number(bin.fillLevel),
+      zone: String(bin.zone ?? ""),
+      locationName: String(bin.name ?? ""),
+      occurredAt: observedAt,
+      createdAt: observedAt,
+    });
+
     if (emailResult.success) {
       await bins.updateOne(
         { binId, fillAlertClaimedAt: observedAt },

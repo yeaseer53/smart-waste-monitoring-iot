@@ -131,6 +131,7 @@ export default function EventLogView({
   const categoryTabs: Array<{ id: "all" | EventCategory; label: string; count: number }> = [
     { id: "all", label: "All Events", count: data.counts.total },
     { id: "telemetry", label: "IoT Telemetry", count: data.counts.telemetry },
+    { id: "alert", label: "Critical Alerts", count: data.counts.alert },
     { id: "report", label: "Citizen Reports", count: data.counts.report },
     ...(canSeeAccessEvents
       ? [{ id: "access" as const, label: "Access & Zones", count: data.counts.access }]

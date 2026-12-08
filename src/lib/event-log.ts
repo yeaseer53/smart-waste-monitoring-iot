@@ -1,7 +1,7 @@
 import { MongoClient, ObjectId } from "mongodb";
 
 export type EventLogRole = "super_admin" | "admin" | "moderator";
-export type EventCategory = "telemetry" | "report" | "access";
+export type EventCategory = "telemetry" | "alert" | "report" | "access";
 export type EventSeverity = "critical" | "attention" | "normal";
 
 export interface DashboardEventItem {
@@ -25,6 +25,7 @@ export interface EventLogResponse {
     total: number;
     critical: number;
     telemetry: number;
+    alert: number;
     report: number;
     access: number;
   };
@@ -173,6 +174,39 @@ export async function getRoleScopedEventLogs(
           binId: bId,
           zone,
           timestamp: toIsoString(t.recordedAt || t.createdAt),
+          href: `/dashboard/bins/${encodeURIComponent(bId)}`,
+        });
+      }
+
+      const alertDocs = await db
+        .collection("alertlogs")
+        .find({ binId: { $in: scopedBinIds } })
+        .sort({ occurredAt: -1 })
+        .limit(80)
+        .toArray();
+
+      for (const alert of alertDocs) {
+        const bId = String(alert.binId || "");
+        const binMeta = binById.get(bId);
+        const fill = Number(alert.fillLevel ?? 0);
+        const deliveryStatus = String(alert.deliveryStatus || "sent");
+        const isReminder = alert.alertType === "reminder";
+        const actionText =
+          deliveryStatus === "sent" ? "sent" : "failed";
+
+        events.push({
+          id: `alert-${String(alert._id)}`,
+          category: "alert",
+          severity: "critical",
+          title: `Critical alert ${actionText}: ${String(
+            binMeta?.name || alert.locationName || bId
+          )} (${fill}%)`,
+          description: `${isReminder ? "Reminder" : "Initial alert"} email ${
+            deliveryStatus === "sent" ? "delivered" : "failed"
+          } · Bin ${bId}`,
+          binId: bId,
+          zone: String(binMeta?.zone || alert.zone || ""),
+          timestamp: toIsoString(alert.occurredAt || alert.createdAt),
           href: `/dashboard/bins/${encodeURIComponent(bId)}`,
         });
       }
@@ -359,6 +393,7 @@ export async function getRoleScopedEventLogs(
       total: limited.length,
       critical: limited.filter((e) => e.severity === "critical").length,
       telemetry: limited.filter((e) => e.category === "telemetry").length,
+      alert: limited.filter((e) => e.category === "alert").length,
       report: limited.filter((e) => e.category === "report").length,
       access: limited.filter((e) => e.category === "access").length,
     };
