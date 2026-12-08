@@ -185,7 +185,7 @@ export function useWasteSimulation(
           if (d.success) {
             pushLog(`Email sent to ${recipientEmail} ✓`, "sent");
           } else {
-            pushLog(`Email failed (${bin.shortName}): ${d.error || "SMTP error"}`, "error");
+            pushLog(`Email failed (${bin.shortName}): ${d.error || "Email provider error"}`, "error");
           }
         })
         .catch(() => {
@@ -477,7 +477,7 @@ export default function InteractiveSimWorkspace({
             { label: "ESP32", time: stageTimes.esp },
             { label: "WiFi POST", time: stageTimes.wifi },
             { label: "MongoDB Atlas", time: stageTimes.db },
-            { label: "Nodemailer", time: stageTimes.mail },
+            { label: "Resend", time: stageTimes.mail },
           ].map((stage, idx, arr) => (
             <React.Fragment key={stage.label}>
               <div className="flex flex-col">

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/mongodb";
 import { Report } from "@/models/Report";
 import { Dustbin } from "@/models/Dustbin";
-import { sendCitizenReportAlertEmail } from "@/lib/nodemailer";
+import { sendCitizenReportAlertEmail } from "@/lib/email";
 
 export async function GET(req: NextRequest) {
   try {
@@ -69,13 +69,13 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Trigger Nodemailer alert to responsible moderator in background
+    // Trigger Resend alert to responsible moderator in background
     sendCitizenReportAlertEmail({
       dustbinId,
       problemCategory,
       reportedAt: savedReport?.reportedAt || new Date(),
       moderatorEmail,
-    }).catch((err) => console.error("[Nodemailer] Report alert failed:", err));
+    }).catch((err) => console.error("[Resend] Report alert failed:", err));
 
     return NextResponse.json(
       {

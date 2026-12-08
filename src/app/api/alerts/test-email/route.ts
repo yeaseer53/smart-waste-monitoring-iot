@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { sendCriticalAlertEmail } from "@/lib/nodemailer";
+import { sendCriticalAlertEmail } from "@/lib/email";
 
 /**
- * Test endpoint to verify Nodemailer SMTP delivery
+ * Test endpoint to verify Resend delivery
  * GET /api/alerts/test-email?to=your-email@example.com
  * or POST with body: { "to": "your-email@example.com" }
  */

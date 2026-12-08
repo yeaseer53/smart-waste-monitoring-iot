@@ -45,7 +45,7 @@ export default function Footer() {
             <p className="text-sm text-zinc-600 leading-relaxed max-w-sm">
               <strong className="text-emerald-950 font-bold">DustbinTracker</strong> is a cloud- and IoT-integrated 
               smart waste level monitoring platform. Combining ESP32 microcontrollers, ultrasonic HC-SR04 sensors, 
-              real-time city mapping, and automated Nodemailer overflow alerts for cleaner and sustainable smart cities.
+              real-time city mapping, and automated Resend overflow alerts for cleaner and sustainable smart cities.
             </p>
 
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-800">

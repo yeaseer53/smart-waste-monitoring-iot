@@ -1,40 +1,74 @@
-import nodemailer from "nodemailer";
+import { Resend } from "resend";
 
-/**
- * Configure Nodemailer SMTP Transporter
- * Supports Gmail App Password, Custom SMTP (Hostinger, cPanel, Brevo, SendGrid, Mailgun, etc.)
- */
-function getTransporter() {
-  const host = process.env.SMTP_HOST;
-  const port = Number(process.env.SMTP_PORT) || 587;
-  const secure = process.env.SMTP_SECURE === "true" || port === 465;
-  const user = process.env.SMTP_USER || process.env.EMAIL_USER;
-  const pass = process.env.SMTP_PASS || process.env.EMAIL_PASS;
-
-  if (!user || !pass) {
-    return null;
-  }
-
-  if (host) {
-    return nodemailer.createTransport({
-      host,
-      port,
-      secure,
-      auth: { user, pass },
-    });
-  }
-
-  // Fallback to Gmail service if host is not explicitly set
-  return nodemailer.createTransport({
-    service: "gmail",
-    auth: { user, pass },
-  });
+interface EmailPayload {
+  to: string | string[];
+  subject: string;
+  html: string;
 }
 
-const FROM_EMAIL =
-  process.env.SMTP_FROM ||
-  process.env.EMAIL_FROM ||
-  '"DustbinTracker System" <alerts@dustbintracker.org>';
+function getResendFailureMessage(error: unknown) {
+  if (typeof error !== "object" || error === null) {
+    return "Resend email delivery failed. Check the Resend configuration.";
+  }
+
+  const details = error as {
+    message?: unknown;
+    name?: unknown;
+    statusCode?: unknown;
+  };
+  if (
+    details.statusCode === 401 ||
+    details.name === "invalid_api_key" ||
+    details.name === "missing_api_key"
+  ) {
+    return "Resend rejected the API key. Check RESEND_API_KEY in Netlify and redeploy.";
+  }
+  if (
+    details.statusCode === 403 ||
+    details.name === "invalid_access" ||
+    details.name === "invalid_from_address"
+  ) {
+    return "Resend rejected the sender. Verify your sending domain in Resend and set RESEND_FROM_EMAIL to an address on that verified domain.";
+  }
+  if (typeof details.message === "string") {
+    return `Resend email delivery failed: ${details.message}`;
+  }
+  return "Resend email delivery failed. Check the Resend configuration.";
+}
+
+export async function sendEmail(payload: EmailPayload) {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from = process.env.RESEND_FROM_EMAIL?.trim();
+
+  if (!apiKey || !from) {
+    return {
+      success: false,
+      error: "Set RESEND_API_KEY and RESEND_FROM_EMAIL in Netlify, then redeploy.",
+    };
+  }
+
+  try {
+    const resend = new Resend(apiKey);
+    const { data, error } = await resend.emails.send({
+      from,
+      to: payload.to,
+      subject: payload.subject,
+      html: payload.html,
+    });
+
+    if (error) {
+      const message = getResendFailureMessage(error);
+      console.error("[Resend] Email delivery failed:", message);
+      return { success: false, error: message };
+    }
+
+    return { success: true, messageId: data.id };
+  } catch (error) {
+    const message = getResendFailureMessage(error);
+    console.error("[Resend] Email delivery failed:", message);
+    return { success: false, error: message };
+  }
+}
 
 export interface CriticalAlertPayload {
   binId: string;
@@ -63,21 +97,9 @@ export async function sendSustainedFillAlertEmail(
 
   if (recipients.length === 0) {
     console.warn(
-      `[Nodemailer] No assigned admin or moderator email for dustbin ${payload.binId}.`
+      `[Resend] No assigned admin or moderator email for dustbin ${payload.binId}.`
     );
     return { success: false, simulated: true, message: "No assigned recipients." };
-  }
-
-  const transporter = getTransporter();
-  if (!transporter) {
-    console.warn(
-      `[Nodemailer] SMTP credentials are not configured. Sustained fill alert for ${payload.binId} was not sent.`
-    );
-    return {
-      success: false,
-      simulated: true,
-      message: "SMTP credentials not provided in environment variables.",
-    };
   }
 
   const escapeHtml = (value: string) =>
@@ -111,29 +133,25 @@ export async function sendSustainedFillAlertEmail(
     ? "This bin has not been emptied since it first reached the critical fill level. Please arrange collection."
     : "This bin remained at or above 80% capacity for at least 5 minutes.";
 
-  try {
-    const info = await transporter.sendMail({
-      from: FROM_EMAIL,
-      to: recipients,
-      subject,
-      html: `
-        <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; color: #142217;">
-          <h1 style="color: #dc2626;">${heading}</h1>
-          <p>Dustbin <strong>${binId}</strong>: ${alertMessage}</p>
-          <p><strong>Current fill:</strong> ${payload.fillLevel}%</p>
-          <p><strong>Zone:</strong> ${zone}</p>
-          <p><strong>Location:</strong> ${locationName}</p>
-          <p><strong>First reached 80%:</strong> ${filledAt} (Dhaka time)</p>
-          <p><a href="${mapLink}">View this bin on the live map</a></p>
-        </div>
-      `,
-    });
-    console.log(`[Nodemailer] Sustained fill alert sent: ${info.messageId}`);
-    return { success: true, messageId: info.messageId };
-  } catch (error) {
-    console.error("[Nodemailer] Sustained fill alert failed:", error);
-    return { success: false, error };
+  const result = await sendEmail({
+    to: recipients,
+    subject,
+    html: `
+      <div style="font-family: sans-serif; max-width: 600px; margin: 0 auto; padding: 24px; color: #142217;">
+        <h1 style="color: #dc2626;">${heading}</h1>
+        <p>Dustbin <strong>${binId}</strong>: ${alertMessage}</p>
+        <p><strong>Current fill:</strong> ${payload.fillLevel}%</p>
+        <p><strong>Zone:</strong> ${zone}</p>
+        <p><strong>Location:</strong> ${locationName}</p>
+        <p><strong>First reached 80%:</strong> ${filledAt} (Dhaka time)</p>
+        <p><a href="${mapLink}">View this bin on the live map</a></p>
+      </div>
+    `,
+  });
+  if (result.success) {
+    console.log(`[Resend] Sustained fill alert sent: ${result.messageId}`);
   }
+  return result;
 }
 
 /**
@@ -157,21 +175,7 @@ export async function sendCriticalAlertEmail(payload: CriticalAlertPayload) {
   const recipient =
     validAssignedEmail ||
     process.env.DEFAULT_MODERATOR_EMAIL ||
-    process.env.EMAIL_USER ||
     "yeaseer53@gmail.com";
-
-  const transporter = getTransporter();
-
-  if (!transporter || !recipient) {
-    console.warn(
-      `[Nodemailer] SMTP credentials or recipient not configured. Simulated Critical Email Alert for ${binId} (${fillLevel}% full).`
-    );
-    return {
-      success: false,
-      simulated: true,
-      message: "SMTP credentials not provided in environment variables.",
-    };
-  }
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || "https://dustbintracker.vercel.app";
   const mapLink = `${appUrl}/map?binId=${encodeURIComponent(binId)}`;
@@ -241,27 +245,26 @@ export async function sendCriticalAlertEmail(payload: CriticalAlertPayload) {
             </div>
           </div>
           <div class="footer">
-            © ${new Date().getFullYear()} DustbinTracker System. Automated alert sent via Nodemailer.
+            © ${new Date().getFullYear()} DustbinTracker System. Automated alert sent via Resend.
           </div>
         </div>
       </body>
     </html>
   `;
 
-  try {
-    const info = await transporter.sendMail({
-      from: FROM_EMAIL,
-      to: recipient,
-      subject: `🚨 [CRITICAL ALERT] Dustbin ${binId} is ${fillLevel}% Full (${zone})`,
-      html: htmlContent,
-    });
-
-    console.log(`[Nodemailer] Critical alert sent successfully: ${info.messageId}`);
-    return { success: true, messageId: info.messageId };
-  } catch (error) {
-    console.error("[Nodemailer] Failed to send email alert:", error);
-    return { success: false, error };
+  if (!recipient) {
+    return { success: false, error: "No email recipient is configured." };
   }
+
+  const result = await sendEmail({
+    to: recipient,
+    subject: `🚨 [CRITICAL ALERT] Dustbin ${binId} is ${fillLevel}% Full (${zone})`,
+    html: htmlContent,
+  });
+  if (result.success) {
+    console.log(`[Resend] Critical alert sent successfully: ${result.messageId}`);
+  }
+  return result;
 }
 
 export interface CitizenReportPayload {
@@ -290,17 +293,7 @@ export async function sendCitizenReportAlertEmail(payload: CitizenReportPayload)
   const recipient =
     validAssignedEmail ||
     process.env.DEFAULT_MODERATOR_EMAIL ||
-    process.env.EMAIL_USER ||
     "yeaseer53@gmail.com";
-
-  const transporter = getTransporter();
-
-  if (!transporter || !recipient) {
-    console.warn(
-      `[Nodemailer] Simulated Citizen Report Email for ${dustbinId}: "${problemCategory}"`
-    );
-    return { success: false, simulated: true };
-  }
 
   const htmlContent = `
     <div style="font-family: sans-serif; padding: 20px; background: #f7faf8;">
@@ -317,16 +310,9 @@ export async function sendCitizenReportAlertEmail(payload: CitizenReportPayload)
     </div>
   `;
 
-  try {
-    const info = await transporter.sendMail({
-      from: FROM_EMAIL,
-      to: recipient,
-      subject: `📋 [Citizen Report] Issue at Dustbin ${dustbinId}: ${problemCategory}`,
-      html: htmlContent,
-    });
-    return { success: true, messageId: info.messageId };
-  } catch (error) {
-    console.error("[Nodemailer] Citizen report email failed:", error);
-    return { success: false, error };
-  }
+  return sendEmail({
+    to: recipient,
+    subject: `📋 [Citizen Report] Issue at Dustbin ${dustbinId}: ${problemCategory}`,
+    html: htmlContent,
+  });
 }

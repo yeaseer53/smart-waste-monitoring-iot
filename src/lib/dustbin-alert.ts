@@ -1,5 +1,5 @@
 import { Db, ObjectId } from "mongodb";
-import { sendSustainedFillAlertEmail } from "@/lib/nodemailer";
+import { sendSustainedFillAlertEmail } from "@/lib/email";
 
 const CRITICAL_FILL_LEVEL = 80;
 const EMPTY_FILL_LEVEL = 5;

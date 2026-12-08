@@ -1,30 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import nodemailer from "nodemailer";
+import { sendEmail } from "@/lib/email";
 
 /**
  * POST /api/simulation
  * Public interactive simulation endpoint — sends demo alert email to any provided address
  * Body: { binId, distanceCm, recipientEmail, binName, zone }
  */
-
-function getTransporter() {
-  const user = (process.env.SMTP_USER || process.env.EMAIL_USER)?.trim();
-  const pass = (process.env.SMTP_PASS || process.env.EMAIL_PASS)?.replace(/\s+/g, "");
-  const host = process.env.SMTP_HOST?.trim();
-
-  if (!user || !pass) return null;
-
-  if (host) {
-    return nodemailer.createTransport({
-      host,
-      port: Number(process.env.SMTP_PORT) || 587,
-      secure: process.env.SMTP_SECURE === "true",
-      auth: { user, pass },
-    });
-  }
-
-  return nodemailer.createTransport({ service: "gmail", auth: { user, pass } });
-}
 
 const TOTAL_DEPTH = 100;
 
@@ -142,7 +123,7 @@ export async function POST(req: NextRequest) {
                 <div>  Fill Level       : <span style="color: ${status === "critical" ? "#f87171" : status === "attention" ? "#fbbf24" : "#34d399"};">${fillLevel}%</span>  [= (100 - ${distanceCm.toFixed(0)}) / 100 × 100]</div>
                 <div>  Status           : <span style="color: ${status === "critical" ? "#f87171" : status === "attention" ? "#fbbf24" : "#34d399"};">${status.toUpperCase()}</span></div>
                 <div style="margin-top: 8px;">ESP32 → WiFi → Vercel API → MongoDB Atlas</div>
-                <div>MongoDB Atlas → Nodemailer → <span style="color: #34d399;">Your Inbox ✓</span></div>
+                <div>MongoDB Atlas → Resend → <span style="color: #34d399;">Your Inbox ✓</span></div>
               </div>
 
               <div style="text-align: center;">
@@ -164,29 +145,21 @@ export async function POST(req: NextRequest) {
     `;
 
     // Send email
-    const transporter = getTransporter();
-    if (!transporter) {
-      return NextResponse.json({
-        success: false,
-        error: "Email service not configured on server",
-      }, { status: 500 });
-    }
-
-    const fromEmail =
-      process.env.SMTP_FROM ||
-      process.env.EMAIL_FROM ||
-      '"DustbinTracker System" <alerts@dustbintracker.org>';
-
     const subject = alertTriggered
       ? `🚨 [CRITICAL] Dustbin ${binId} is ${fillLevel}% Full — Immediate Action Needed!`
       : `📊 [DustbinTracker] Bin ${binId} Status Update: ${fillLevel}% Full (${status})`;
 
-    const info = await transporter.sendMail({
-      from: fromEmail,
+    const result = await sendEmail({
       to: recipientEmail,
       subject,
       html: htmlContent,
     });
+    if (!result.success) {
+      return NextResponse.json(
+        { success: false, error: result.error },
+        { status: 502 }
+      );
+    }
 
     return NextResponse.json({
       success: true,
@@ -194,7 +167,7 @@ export async function POST(req: NextRequest) {
       status,
       alertTriggered,
       distanceCm,
-      messageId: info.messageId,
+      messageId: result.messageId,
       recipient: recipientEmail,
     });
   } catch (error: unknown) {

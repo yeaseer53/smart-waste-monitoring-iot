@@ -451,7 +451,7 @@ export default function HomePage() {
               </h2>
               <p className="text-base text-emerald-950/70 leading-relaxed">
                 The moment a bin crosses the <strong>80% fill threshold</strong>, the system simultaneously 
-                dispatches an <strong>Email via Nodemailer</strong> and an <strong>SMS via gateway API</strong> 
+                dispatches an <strong>Email via Resend</strong> and an <strong>SMS via gateway API</strong>
                 to the responsible area moderator — even without an active internet connection on their end.
               </p>
 
@@ -466,7 +466,7 @@ export default function HomePage() {
                   </div>
                   <div>
                     <div className="text-sm font-bold text-blue-800">Email Alert</div>
-                    <div className="text-xs text-blue-700/80 mt-0.5">Nodemailer delivers detailed alerts with bin ID, fill %, location & map link.</div>
+                    <div className="text-xs text-blue-700/80 mt-0.5">Resend delivers detailed alerts with bin ID, fill %, location & map link.</div>
                   </div>
                 </motion.div>
 
