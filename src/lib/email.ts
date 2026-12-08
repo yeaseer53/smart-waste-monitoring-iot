@@ -45,6 +45,7 @@ function escapeHtml(value: string) {
 }
 
 export function renderBrandedEmail(options: BrandedEmailOptions) {
+  const appUrl = getAppUrl();
   const detailRows = options.details
     .map(
       ({ label, value }) => `
@@ -96,7 +97,7 @@ export function renderBrandedEmail(options: BrandedEmailOptions) {
                 <tr>
                   <td style="padding: 17px 28px; border-top: 1px solid #e8eeeb; background: #f8faf9; color: #728078; font-size: 11px; line-height: 1.6;">
                     ${escapeHtml(options.footerText)}<br>
-                    <a href="${DEFAULT_APP_URL}" style="color: #16835d; text-decoration: none;">smart-waste-monitoring-iot.netlify.app</a>
+                    <a href="${escapeHtml(appUrl)}" style="color: #16835d; text-decoration: none;">${escapeHtml(appUrl)}</a>
                   </td>
                 </tr>
               </table>
